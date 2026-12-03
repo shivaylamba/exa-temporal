@@ -1,0 +1,14 @@
++  0.2s  worker A started (pid 12122)
++  0.2s  workflow demo-research-12087-mx7xa4as-2 started: 4 searches, then page text, then report
++  2.9s    ✓ Search #1: durable execution for long-running AI agents (9254862084c887f26181b851f3a726a9, $0.007)
++  3.1s  worker A: [fault] after-ledger-write search:1: killing worker pid 12122
++  4.7s  worker B started (pid 12171)
++ 13.2s  workflow finished: completed, 6 sources
+What each Exa call did (from telemetry.jsonl, both workers):
+  worker A  search:0  attempt 1  ok         9254862084c887f26181b851f3a726a9   $0.007
+  worker B  search:1  attempt 2  ledger_hit 772c935ae9f11ddc4cc657a20cc80c38   
+  worker B  search:2  attempt 1  ok         56a94d451a551f82130a4248b17093b7   $0.007
+  worker B  search:3  attempt 1  ok         35d7a622e41af500e015f680e56f6245   $0.007
+  worker B  contents  attempt 1  ok         8090c593c4908a920c31b2f2942e2e45   $0.006
+Cost reported by Exa: $0.0340 · requests with unknown cost (sent, never answered): 0
+Report: /tmp/exa-temporal-demo-PKFb9X/reports/demo-research-12087-mx7xa4as-2.md

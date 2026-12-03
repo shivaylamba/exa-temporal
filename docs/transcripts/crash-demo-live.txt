@@ -1,0 +1,15 @@
++  0.2s  worker A started (pid 11771)
++  0.2s  workflow demo-research-11748-mx7x8i34-2 started: 4 searches, then page text, then report
++  4.1s    ✓ Search #1: durable execution for long-running AI agents (d415e3fadcd4eb33edc723700f0f4b5f, $0.007)
++  5.0s    ✓ Search #2: Temporal activity heartbeats and cancellation (f2df90e2ef810841c44ff88a6bb00ac9, $0.007)
++  5.0s  ✗ worker A killed with SIGKILL while search 3 is in flight
++  6.6s  worker B started (pid 11850)
++ 18.0s  workflow finished: completed, 6 sources
+What each Exa call did (from telemetry.jsonl, both workers):
+  worker A  search:0  attempt 1  ok         d415e3fadcd4eb33edc723700f0f4b5f   $0.007
+  worker A  search:1  attempt 1  ok         f2df90e2ef810841c44ff88a6bb00ac9   $0.007
+  worker B  search:2  attempt 2  ok         f8635dae0e0b038f0255cca6e88c6543   $0.007  (1 earlier attempt interrupted)
+  worker B  search:3  attempt 1  ok         85eeb2b197fe4e8c092267d4ab514d84   $0.007
+  worker B  contents  attempt 1  ok         7140aa791ed03a41cea3f6811575706d   $0.006
+Cost reported by Exa: $0.0340 · requests with unknown cost (sent, never answered): 1
+Report: /tmp/exa-temporal-demo-1zsplb/reports/demo-research-11748-mx7x8i34-2.md
