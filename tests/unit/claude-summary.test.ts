@@ -55,3 +55,9 @@ it("estimates Opus 5.5 cost at list price", () => {
   expect(estimateClaudeCost({ input_tokens: 1_000_000, output_tokens: 100_000 }, "claude-opus-5-5")).toBeCloseTo(6, 6);
   expect(estimateClaudeCost({ input_tokens: 1, output_tokens: 1 }, "claude-opus-4-8")).toBeUndefined();
 });
+
+it("strips markdown headings from highlights before they go into report bullets", async () => {
+  const { oneLine } = await import("../../src/activities/synthesis");
+  expect(oneLine("## 27.2.1. Where agents fit\n### Work moves  through\tstages")).toBe("27.2.1. Where agents fit Work moves through stages");
+  expect(oneLine("C# is #1 in this list")).toBe("C# is #1 in this list");
+});

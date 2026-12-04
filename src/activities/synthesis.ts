@@ -258,6 +258,7 @@ function clip(text: string, max: number): string {
   return (sentence > max * 0.5 ? cut.slice(0, sentence + 1) : cut.slice(0, cut.lastIndexOf(" "))) + " …";
 }
 
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+/** One line of plain text: page highlights often carry markdown headings (`## 2.1 …`), which would render as headings inside a bullet. */
+export function oneLine(text: string): string {
+  return text.replace(/(^|\n)\s*#{1,6}\s+/g, "$1").replace(/\s+/g, " ").trim();
 }
