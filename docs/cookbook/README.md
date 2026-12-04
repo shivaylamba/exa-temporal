@@ -36,7 +36,7 @@ git am /path/to/exa-temporal/docs/cookbook/0001-Add-durable-research-agent-recip
 cd agents/exa_research_ai_sdk_typescript && npm install && npm run build
 ```
 
-Then run it once with real keys (`EXA_API_KEY`, `ANTHROPIC_API_KEY`; see the recipe README), push, and open the PR. Before that, decide where the "Going further" bullet should link: the recipe currently describes this reference integration without a URL, because it isn't public yet.
+Then run it once with real keys (`EXA_API_KEY`, `ANTHROPIC_API_KEY`; see the recipe README), push, and open the PR. The "Going further" section links to this repository, https://github.com/shivaylamba/exa-temporal.
 
 ## PR description
 

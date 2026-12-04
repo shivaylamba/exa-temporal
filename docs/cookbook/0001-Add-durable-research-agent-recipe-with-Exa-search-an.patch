@@ -1,6 +1,6 @@
-From 523fb709632d7e537184e66e7ca6fe5c08782b18 Mon Sep 17 00:00:00 2001
-From: Claude <noreply@anthropic.com>
-Date: Fri, 4 Dec 2026 13:16:49 +0000
+From 3ca76e0ee1f05567dc77cb35eae1d8b1999f44a1 Mon Sep 17 00:00:00 2001
+From: shivaylamba <shivaylamba@gmail.com>
+Date: Fri, 4 Dec 2026 18:32:45 +0000
 Subject: [PATCH] Add durable research agent recipe with Exa search and the AI
  SDK by Vercel
 
@@ -9,9 +9,6 @@ by a Temporal Activity. Model calls run as invokeModel Activities via
 AiSdkPlugin; permanent Exa errors are non-retryable; the Activity passes
 its cancellation signal to exa-js and returns clipped highlights to keep
 Event History small.
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_0189KjY5q9oUf72P2C1uwQ4j
 ---
  .../exa_research_ai_sdk_typescript/README.md  |  249 +
  .../package-lock.json                         | 4957 +++++++++++++++++
@@ -33,7 +30,7 @@ Claude-Session: https://claude.ai/code/session_0189KjY5q9oUf72P2C1uwQ4j
 
 diff --git a/agents/exa_research_ai_sdk_typescript/README.md b/agents/exa_research_ai_sdk_typescript/README.md
 new file mode 100644
-index 0000000..3f06368
+index 0000000..d47092f
 --- /dev/null
 +++ b/agents/exa_research_ai_sdk_typescript/README.md
 @@ -0,0 +1,249 @@
@@ -284,7 +281,7 @@ index 0000000..3f06368
 +
 +## Going further
 +
-+- A fuller Exa reference integration adds an operation ledger that keeps a search paid for just before a crash from being paid for again, `Retry-After` handling, cost budgets and deadlines, Exa Agent runs that are cancelled on Exa's side, OpenTelemetry spans, and a failure-injection benchmark.
++- [exa-temporal](https://github.com/shivaylamba/exa-temporal), a fuller Exa reference integration, adds an operation ledger that keeps a search paid for just before a crash from being paid for again, `Retry-After` handling, cost budgets and deadlines, Exa Agent runs that are cancelled on Exa's side, OpenTelemetry spans, and a failure-injection benchmark.
 +- Swap `createAnthropic()` for any AI SDK provider; the Workflow names the model, the Worker supplies the provider.
 diff --git a/agents/exa_research_ai_sdk_typescript/package-lock.json b/agents/exa_research_ai_sdk_typescript/package-lock.json
 new file mode 100644

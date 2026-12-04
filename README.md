@@ -1,5 +1,7 @@
 # exa-temporal
 
+[![CI](https://github.com/shivaylamba/exa-temporal/actions/workflows/ci.yml/badge.svg)](https://github.com/shivaylamba/exa-temporal/actions/workflows/ci.yml)
+
 Durable Exa search and research workflows on [Temporal](https://temporal.io). Kill the worker halfway through a research run, start a new one, and the run finishes. Searches that had finished are not sent again, the search that was in flight is retried, and the cost report says which requests may have been billed without an answer.
 
 This is a reference integration built from the PRD ([`docs/PRD-status.md`](docs/PRD-status.md) maps each requirement to what was built). It is an application you clone and adapt, not a new SDK package. It uses the official [`exa-js`](https://github.com/exa-labs/exa-js) SDK and the Temporal TypeScript SDK.
@@ -48,7 +50,7 @@ Full transcripts from the live API: [`docs/transcripts/`](docs/transcripts). The
 Needs Node 22.5+ and the [Temporal CLI](https://docs.temporal.io/cli#install) (`brew install temporal`, or the download page).
 
 ```bash
-git clone <this repo> && cd exa-temporal
+git clone https://github.com/shivaylamba/exa-temporal && cd exa-temporal
 ```
 
 ```bash
