@@ -48,6 +48,8 @@ export async function startTemporal(): Promise<TestWorkflowEnvironment> {
     server: {
       ...(cli ? { executable: { type: "existing-path" as const, path: cli } } : {}),
       extraArgs: ["--log-level", "error"],
+      // The 5 s default is not always enough for a cold start (first test file, busy CI runner).
+      startupTimeout: "30s",
     },
   });
 }
