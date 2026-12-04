@@ -13,6 +13,7 @@ import {
   CancellationScope,
   defineQuery,
   isCancellation,
+  patched,
   proxyActivities,
   setHandler,
   sleep,
@@ -21,6 +22,7 @@ import type { Activities } from "../activities";
 import { mergeSources, planQueries, resolveLimits, InvalidResearchInput } from "../shared/research-plan";
 import {
   ExaFailureType,
+  NON_RETRYABLE_CLAUDE_TYPES,
   NON_RETRYABLE_FAILURE_TYPES,
   type ActivityTuning,
   type ResearchInput,
@@ -30,6 +32,7 @@ import {
   type SearchActivityResult,
   type SourceRef,
   type StepProgress,
+  type SummaryResult,
 } from "../shared/types";
 
 export const researchProgressQuery = defineQuery<ResearchProgress>("progress");
@@ -58,6 +61,14 @@ function exaActivities(t: ActivityTuning, scheduleToCloseMs: number) {
 const local = proxyActivities<Activities>({
   startToCloseTimeout: "30s",
   retry: { maximumAttempts: 5 },
+});
+
+/** One streaming Claude call. Heartbeats every second, so a dead worker is noticed in 30 s, not at the 3-minute timeout. */
+const summarizer = proxyActivities<Activities>({
+  startToCloseTimeout: "3m",
+  heartbeatTimeout: "30s",
+  cancellationType: ActivityCancellationType.WAIT_CANCELLATION_COMPLETED,
+  retry: { initialInterval: "2s", backoffCoefficient: 2, maximumInterval: "60s", maximumAttempts: 3, nonRetryableErrorTypes: NON_RETRYABLE_CLAUDE_TYPES },
 });
 
 export async function researchWorkflow(input: ResearchInput): Promise<ResearchResult> {
@@ -244,8 +255,20 @@ export async function researchWorkflow(input: ResearchInput): Promise<ResearchRe
     const finalSources = partial ? mergeSources(completed, limits.maxSources) : sources;
     progress.stage = "persisting";
     await local.persistSources({ sources: finalSources });
+    // patched(): histories recorded before this step existed replay without it.
+    let summary: SummaryResult | undefined;
+    if (patched("claude-summary") && !partial && input.summary !== false && finalSources.length > 0) {
+      progress.stage = "summarizing";
+      try {
+        summary = await summarizer.summarizeEvidence({ question: input.question, sources: finalSources });
+      } catch (err) {
+        if (isCancellation(err)) throw err;
+        // Not fatal: the extractive report stands on its own.
+        progress.notes.push(`No Claude summary: ${failureType(err) ?? "error"}: ${failureMessage(err)}`);
+      }
+    }
     progress.stage = "reporting";
-    const report = await local.writeReport({ question: input.question, queries, sources: finalSources, status, steps: progress.steps, notes: progress.notes });
+    const report = await local.writeReport({ question: input.question, queries, sources: finalSources, status, steps: progress.steps, notes: progress.notes, summary });
     progress.cost = report.cost;
     progress.stage = partial ? "cancelled" : "done";
     return {
@@ -258,6 +281,7 @@ export async function researchWorkflow(input: ResearchInput): Promise<ResearchRe
       cost: report.cost,
       steps: progress.steps,
       notes: progress.notes,
+      ...(summary ? { summary } : {}),
     };
   }
 }

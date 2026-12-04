@@ -16,16 +16,34 @@
     "typecheck": "tsc --noEmit",
     "bench": "tsx benchmarks/run.ts",
     "demo:crash": "tsx --env-file-if-exists=.env scripts/crash-demo.ts",
-    "mock": "tsx src/testing/mock-exa.ts --port 18990 --delay-ms 500"
+    "mock": "tsx src/testing/mock-exa.ts --port 18990 --delay-ms 500",
+    "ai-sdk:worker": "tsx --env-file-if-exists=.env examples/ai-sdk/worker.ts",
+    "ai-sdk": "tsx --env-file-if-exists=.env examples/ai-sdk/run.ts"
   },
   "license": "MIT",
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.114",
+    "@ai-sdk/mcp": "^2.0.110",
+    "@ai-sdk/openai-compatible": "^3.0.99",
+    "@ai-sdk/provider": "^4.0.40",
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@opentelemetry/api": "^1.9.1",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.52.1",
+    "@opentelemetry/resources": "^1.30.1",
+    "@opentelemetry/sdk-trace-base": "^1.30.1",
+    "@opentelemetry/sdk-trace-node": "^1.30.1",
     "@temporalio/activity": "^1.27.0",
     "@temporalio/client": "^1.27.0",
     "@temporalio/common": "^1.27.0",
+    "@temporalio/interceptors-opentelemetry": "^1.27.0",
+    "@temporalio/vercel-ai-sdk": "^2.0.0",
     "@temporalio/worker": "^1.27.0",
     "@temporalio/workflow": "^1.27.0",
-    "exa-js": "^2.29.0"
+    "ai": "^7.1.0",
+    "exa-js": "^2.29.0",
+    "long": "^5.3.2",
+    "protobufjs": "^8.8.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@temporalio/testing": "^1.27.0",

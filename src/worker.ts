@@ -6,6 +6,7 @@
 import { fileURLToPath } from "node:url";
 import { NativeConnection, Worker, type WorkerOptions } from "@temporalio/worker";
 import { createActivities, createDefaultDeps, type ActivityDeps } from "./activities";
+import { tracingRequested } from "./lib/otel-env";
 import { TASK_QUEUE_DEFAULT } from "./shared/types";
 
 export const WORKFLOWS_PATH = fileURLToPath(new URL("./workflows/index.ts", import.meta.url));
@@ -40,9 +41,12 @@ export async function createExaWorker(opts: ExaWorkerOptions): Promise<Worker> {
 async function main() {
   const address = process.env.TEMPORAL_ADDRESS ?? "localhost:7233";
   const connection = await NativeConnection.connect({ address });
-  const worker = await createExaWorker({ connection });
+  // Tracing is off unless OTEL_EXPORTER_OTLP_ENDPOINT (or EXA_TEMPORAL_OTEL=console) is set; see src/lib/otel.ts.
+  const tracing = tracingRequested() ? await (await import("./lib/otel")).setupTracing({ serviceName: "exa-temporal-worker" }) : undefined;
+  const worker = await createExaWorker({ connection, workerOptions: tracing ? { plugins: [tracing.plugin] } : undefined });
   console.error(`[worker] pid ${process.pid} polling task queue "${worker.options.taskQueue}" on ${address}`);
   await worker.run(); // returns after SIGINT/SIGTERM, once in-flight tasks finish or the grace time passes
+  await tracing?.shutdown();
   await connection.close();
 }
 

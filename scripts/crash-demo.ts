@@ -42,7 +42,7 @@ async function main() {
   const dataDir = tempDataDir("demo");
 
   const startWorker = (name: string, fault?: string): ChildProcess => {
-    const env: NodeJS.ProcessEnv = { ...process.env, TEMPORAL_ADDRESS: address, EXA_TEMPORAL_TASK_QUEUE: taskQueue, EXA_TEMPORAL_DATA_DIR: dataDir, EXA_TEMPORAL_LOG: "silent" };
+    const env: NodeJS.ProcessEnv = { ...process.env, TEMPORAL_ADDRESS: address, EXA_TEMPORAL_TASK_QUEUE: taskQueue, EXA_TEMPORAL_DATA_DIR: dataDir, EXA_TEMPORAL_LOG: "silent", EXA_TEMPORAL_SUMMARY: "off" };
     if (fault) env.EXA_TEMPORAL_FAULT = fault;
     if (mock) Object.assign(env, { EXA_BASE_URL: mock.url, EXA_API_KEY: "demo-key-00000000000000" });
     const child = spawn(process.execPath, ["--import", "tsx", "--env-file-if-exists=.env", path.join(ROOT, "src/worker.ts")], { cwd: ROOT, env, stdio: ["ignore", "ignore", "pipe"] });

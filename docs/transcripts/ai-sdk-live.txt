@@ -1,0 +1,24 @@
+$ AI_SDK_BASE_URL=https://api.tokenfactory.nebius.com/v1 AI_SDK_MODEL=Qwen/Qwen3-30B-A3B-Instruct-2507 npm run ai-sdk:worker
+[ai-sdk worker] model Qwen/Qwen3-30B-A3B-Instruct-2507 at api.tokenfactory.nebius.com; polling "exa-ai-sdk" on localhost:7233
+
+$ npm run ai-sdk -- "How do Temporal activity heartbeats detect a crashed worker?"
+started ai-sdk-mx905ngb
+  Temporal UI: http://localhost:8233/namespaces/default/workflows/ai-sdk-mx905ngb
+
+Temporal detects a crashed worker by monitoring activity heartbeats. If a worker fails to send a heartbeat within the configured heartbeat timeout, the Temporal server considers the activity stuck and triggers a retry on another worker [2]. This heartbeat timeout is typically set much shorter than the Start-To-Close timeout, enabling faster detection of worker failures such as crashes or network loss [7]. The server does not track worker health directly but relies on timeouts to detect inactivity [8]. When a heartbeat is missed, the server cancels the current task and schedules a new execution based on the retry policy [6]. This mechanism ensures that long-running activities can be resumed from the last recorded checkpoint, improving fault tolerance [2]. The Schedule-To-Start timeout can also help detect worker crashes if the activity remains unstarted for too long [1].
+
+[1] Detecting Activity failures https://docs.temporal.io/encyclopedia/detecting-activity-failures
+[2] Long-Running Activity - Tracking Progress and Handling Cancellation with Heartbeats https://docs.temporal.io/design-patterns/long-running-activity
+[3] Activity Timeouts https://docs.temporal.io/develop/typescript/activities/timeouts
+[4] 4 types of Activity Timeouts for failure recovery | Temporal https://temporal.io/blog/activity-timeouts
+[5] Timeouts and Retry Policies https://docs.temporal.io/evaluate/features/timeouts-and-retries
+[6] Troubleshoot request failures https://docs.temporal.io/troubleshooting/request-failures
+[7] Timeouts & retries | temporal-cpp-sdk https://potatohd404.github.io/temporal-cpp-sdk/timeouts-and-retries
+[8] Worker Heart beat - Community Support https://community.temporal.io/t/worker-heart-beat/1744
+[9] Alerting on Worker metrics https://docs.temporal.io/best-practices/worker-alerting
+[10] Worker performance https://docs.temporal.io/develop/worker-performance
+
+2 model calls, 3 Exa searches ($0.0210), finish: stop
+
+# Event history: invokeModel, searchActivity, searchActivity, searchActivity, invokeModel
+# (the model asked for three searches in one step; they ran in parallel as activities)

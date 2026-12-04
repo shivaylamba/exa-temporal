@@ -13,12 +13,15 @@
  */
 import { Context, CancelledFailure } from "@temporalio/activity";
 import type Exa from "exa-js";
+import type Anthropic from "@anthropic-ai/sdk";
+import type { SummaryConfig } from "../lib/claude-summary";
 import { createExaClient, type ResponseMeta } from "../lib/exa-client";
 import { classifyExaError, toApplicationFailure } from "../lib/error-classifier";
 import type { OperationLedger, OperationRow } from "../lib/operation-ledger";
 import type { EvidenceStore } from "../lib/evidence-store";
 import type { Telemetry, ExaCallEvent } from "../lib/telemetry";
 import { maybeInjectFault } from "../lib/faults";
+import { spanAttributes, withExaSpan } from "../lib/exa-span";
 
 export interface ActivityDeps {
   ledger: OperationLedger;
@@ -26,6 +29,8 @@ export interface ActivityDeps {
   telemetry: Telemetry;
   /** Builds the Exa client for one call. Tests pass a mock base URL through the environment instead. */
   exaFactory?: (onResponse: (meta: ResponseMeta) => void) => Exa;
+  /** Optional Claude summary. Defaults: config from the environment, `new Anthropic({ maxRetries: 0 })`. */
+  claude?: { config?: SummaryConfig; factory?: () => Anthropic };
 }
 
 export interface StepSpec {
@@ -103,80 +108,84 @@ export async function runExaStep<T>(
     "exa.step_key": spec.stepKey,
     ...(deps.telemetry.logQueries && spec.queryForLogs ? { "exa.query": spec.queryForLogs } : {}),
   };
-  const emit = (e: Partial<ExaCallEvent> & Pick<ExaCallEvent, "outcome" | "exa.cost_status">) =>
-    deps.telemetry.emit({ ...baseEvent, duration_ms: Math.round(performance.now() - started), ...e } as ExaCallEvent);
+  return withExaSpan(spec.operation, { "exa.step_key": spec.stepKey, "temporal.attempt": ctx.info.attempt }, async (span) => {
+    const emit = (e: Partial<ExaCallEvent> & Pick<ExaCallEvent, "outcome" | "exa.cost_status">) => {
+      span.setAttributes(spanAttributes(e));
+      deps.telemetry.emit({ ...baseEvent, duration_ms: Math.round(performance.now() - started), ...e } as ExaCallEvent);
+    };
 
-  const { op, attemptId, interruptedAttempts } = deps.ledger.begin({
-    opKey,
-    workflowId,
-    stepKey: spec.stepKey,
-    kind: spec.operation,
-    requestHash: spec.requestHash,
-    temporalAttempt: ctx.info.attempt,
+    const { op, attemptId, interruptedAttempts } = deps.ledger.begin({
+      opKey,
+      workflowId,
+      stepKey: spec.stepKey,
+      kind: spec.operation,
+      requestHash: spec.requestHash,
+      temporalAttempt: ctx.info.attempt,
+    });
+
+    // EXA_TEMPORAL_LEDGER_REUSE=0 records but never reuses: "Temporal alone", for the benchmark.
+    if (op.status === "succeeded" && op.result_json && process.env.EXA_TEMPORAL_LEDGER_REUSE !== "0") {
+      deps.ledger.finishAttempt(attemptId, { outcome: "ledger_hit", costStatus: "none", requestId: op.request_id ?? undefined });
+      emit({ outcome: "ledger_hit", "exa.cost_status": "none", "exa.request_id": op.request_id ?? undefined, interrupted_attempts: interruptedAttempts });
+      return { value: JSON.parse(op.result_json) as T, fromLedger: true, interruptedAttempts };
+    }
+
+    let lastResponse: ResponseMeta | undefined;
+    const exa = (deps.exaFactory ?? ((onResponse) => createExaClient({ onResponse })))((meta) => (lastResponse = meta));
+    const stopHeartbeat = startHeartbeat(ctx);
+    try {
+      const outcome = await call({ exa, signal: ctx.cancellationSignal, opKey, op, interruptedAttempts, workflowId });
+      // Ledger first: from here on a crash costs a ledger lookup, not another paid request.
+      deps.ledger.succeed(opKey, outcome.value, { requestId: outcome.requestId, costDollars: outcome.costDollars, externalId: outcome.externalId });
+      deps.ledger.finishAttempt(attemptId, {
+        outcome: "ok",
+        costStatus: outcome.costDollars === undefined ? "unknown" : "reported",
+        statusCode: lastResponse?.status,
+        requestId: outcome.requestId,
+        costDollars: outcome.costDollars,
+      });
+      maybeInjectFault("after-ledger-write", spec.stepKey);
+      emit({
+        outcome: "ok",
+        "http.response.status_code": lastResponse?.status,
+        "exa.request_id": outcome.requestId,
+        "exa.cost_dollars": outcome.costDollars,
+        "exa.cost_status": outcome.costDollars === undefined ? "unknown" : "reported",
+        interrupted_attempts: interruptedAttempts,
+      });
+      return { value: outcome.value, fromLedger: false, interruptedAttempts };
+    } catch (error) {
+      if (ctx.cancellationSignal.aborted) {
+        deps.ledger.finishAttempt(attemptId, { outcome: "cancelled", costStatus: "unknown", errorCategory: "cancelled" });
+        emit({ outcome: "cancelled", "exa.cost_status": "unknown", "error.type": "cancelled", reason: String((ctx.cancellationSignal.reason as Error)?.message ?? ctx.cancellationSignal.reason) });
+        throwIfCancelled(ctx);
+      }
+      if ((error as Error)?.name === "ApplicationFailure") {
+        deps.ledger.finishAttempt(attemptId, { outcome: "error", costStatus: "none", errorCategory: (error as { type?: string }).type });
+        throw error;
+      }
+      const classified = classifyExaError(error, lastResponse);
+      if (classified.outcomeUnknown && spec.operation === "agent.runs.create") deps.ledger.setStatus(opKey, "ambiguous");
+      deps.ledger.finishAttempt(attemptId, {
+        outcome: "error",
+        costStatus: classified.outcomeUnknown ? "unknown" : "none",
+        statusCode: classified.statusCode,
+        requestId: classified.requestId,
+        errorCategory: classified.category,
+      });
+      const failure = toApplicationFailure(classified, { operation: spec.operation, remainingMs: remainingMs(ctx) });
+      emit({
+        outcome: "error",
+        "http.response.status_code": classified.statusCode,
+        "exa.request_id": classified.requestId,
+        "exa.cost_status": classified.outcomeUnknown ? "unknown" : "none",
+        "error.type": classified.failureType,
+        "error.retryable": !failure.nonRetryable,
+        retry_after_ms: classified.retryAfterMs,
+      });
+      throw failure;
+    } finally {
+      stopHeartbeat();
+    }
   });
-
-  // EXA_TEMPORAL_LEDGER_REUSE=0 records but never reuses: "Temporal alone", for the benchmark.
-  if (op.status === "succeeded" && op.result_json && process.env.EXA_TEMPORAL_LEDGER_REUSE !== "0") {
-    deps.ledger.finishAttempt(attemptId, { outcome: "ledger_hit", costStatus: "none", requestId: op.request_id ?? undefined });
-    emit({ outcome: "ledger_hit", "exa.cost_status": "none", "exa.request_id": op.request_id ?? undefined, interrupted_attempts: interruptedAttempts });
-    return { value: JSON.parse(op.result_json) as T, fromLedger: true, interruptedAttempts };
-  }
-
-  let lastResponse: ResponseMeta | undefined;
-  const exa = (deps.exaFactory ?? ((onResponse) => createExaClient({ onResponse })))((meta) => (lastResponse = meta));
-  const stopHeartbeat = startHeartbeat(ctx);
-  try {
-    const outcome = await call({ exa, signal: ctx.cancellationSignal, opKey, op, interruptedAttempts, workflowId });
-    // Ledger first: from here on a crash costs a ledger lookup, not another paid request.
-    deps.ledger.succeed(opKey, outcome.value, { requestId: outcome.requestId, costDollars: outcome.costDollars, externalId: outcome.externalId });
-    deps.ledger.finishAttempt(attemptId, {
-      outcome: "ok",
-      costStatus: outcome.costDollars === undefined ? "unknown" : "reported",
-      statusCode: lastResponse?.status,
-      requestId: outcome.requestId,
-      costDollars: outcome.costDollars,
-    });
-    maybeInjectFault("after-ledger-write", spec.stepKey);
-    emit({
-      outcome: "ok",
-      "http.response.status_code": lastResponse?.status,
-      "exa.request_id": outcome.requestId,
-      "exa.cost_dollars": outcome.costDollars,
-      "exa.cost_status": outcome.costDollars === undefined ? "unknown" : "reported",
-      interrupted_attempts: interruptedAttempts,
-    });
-    return { value: outcome.value, fromLedger: false, interruptedAttempts };
-  } catch (error) {
-    if (ctx.cancellationSignal.aborted) {
-      deps.ledger.finishAttempt(attemptId, { outcome: "cancelled", costStatus: "unknown", errorCategory: "cancelled" });
-      emit({ outcome: "cancelled", "exa.cost_status": "unknown", "error.type": "cancelled", reason: String((ctx.cancellationSignal.reason as Error)?.message ?? ctx.cancellationSignal.reason) });
-      throwIfCancelled(ctx);
-    }
-    if ((error as Error)?.name === "ApplicationFailure") {
-      deps.ledger.finishAttempt(attemptId, { outcome: "error", costStatus: "none", errorCategory: (error as { type?: string }).type });
-      throw error;
-    }
-    const classified = classifyExaError(error, lastResponse);
-    if (classified.outcomeUnknown && spec.operation === "agent.runs.create") deps.ledger.setStatus(opKey, "ambiguous");
-    deps.ledger.finishAttempt(attemptId, {
-      outcome: "error",
-      costStatus: classified.outcomeUnknown ? "unknown" : "none",
-      statusCode: classified.statusCode,
-      requestId: classified.requestId,
-      errorCategory: classified.category,
-    });
-    const failure = toApplicationFailure(classified, { operation: spec.operation, remainingMs: remainingMs(ctx) });
-    emit({
-      outcome: "error",
-      "http.response.status_code": classified.statusCode,
-      "exa.request_id": classified.requestId,
-      "exa.cost_status": classified.outcomeUnknown ? "unknown" : "none",
-      "error.type": classified.failureType,
-      "error.retryable": !failure.nonRetryable,
-      retry_after_ms: classified.retryAfterMs,
-    });
-    throw failure;
-  } finally {
-    stopHeartbeat();
-  }
 }

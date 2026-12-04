@@ -69,6 +69,8 @@ export function testDeps(mock: MockExa, dataDir: string): ActivityDeps & { telem
     evidence: new EvidenceStore(db, dataDir),
     telemetry: new Telemetry({ dataDir, level: "silent", keepInMemory: true }),
     exaFactory: (onResponse) => createExaClient({ apiKey: TEST_API_KEY, baseUrl: mock.url, onResponse }),
+    // Never call the real Claude API from tests, even when ANTHROPIC_API_KEY is set. summary.test.ts overrides this.
+    claude: { config: { enabled: false, model: "claude-opus-5-5", effort: "medium", reason: "disabled in tests" } },
   };
 }
 
@@ -106,6 +108,7 @@ export function spawnWorker(opts: { address: string; taskQueue: string; mockUrl:
       EXA_TEMPORAL_DATA_DIR: opts.dataDir,
       EXA_TEMPORAL_LOG: process.env.DEBUG_WORKER ? "info" : "silent",
       EXA_TEMPORAL_FAULT: opts.fault ?? "",
+      EXA_TEMPORAL_SUMMARY: "off",
       ...opts.env,
     },
     stdio: ["ignore", "inherit", process.env.DEBUG_WORKER ? "inherit" : "pipe"],

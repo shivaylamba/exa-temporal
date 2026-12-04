@@ -87,6 +87,8 @@ export interface ResearchInput {
   limits?: ResearchLimits;
   /** Activity timeouts and retries. Mostly for tests and demos. */
   tuning?: ActivityTuning;
+  /** Ask the worker for a Claude-written summary when it has Anthropic credentials. Default true. */
+  summary?: boolean;
 }
 
 export interface ActivityTuning {
@@ -175,7 +177,7 @@ export type ResearchStatus =
   | "cancelled";
 
 export interface ResearchProgress {
-  stage: "validating" | "searching" | "fetching_contents" | "persisting" | "reporting" | "done" | "cancelled" | "failed";
+  stage: "validating" | "searching" | "fetching_contents" | "persisting" | "summarizing" | "reporting" | "done" | "cancelled" | "failed";
   question: string;
   steps: StepProgress[];
   sourcesFound: number;
@@ -195,7 +197,53 @@ export interface ResearchResult {
   cost: CostReport;
   steps: StepProgress[];
   notes: string[];
+  /** Present when the worker tried a Claude-written summary. */
+  summary?: SummaryResult;
 }
+
+/** Result of the optional Claude summary step. The text cites sources as [n], matching the report's numbering. */
+export interface SummaryResult {
+  status: "written" | "skipped";
+  /** Why it was skipped. */
+  reason?: string;
+  markdown?: string;
+  /** Model requested, and the model that served the answer (differs after a server-side fallback). */
+  model?: string;
+  servedBy?: string;
+  requestId?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  /** List-price estimate; not part of the Exa cost report. */
+  estimatedDollars?: number;
+  cited?: number[];
+  /** Citations Claude made to sources that do not exist; removed from the text. */
+  removedCitations?: number[];
+  uncitedParagraphs?: number;
+  truncated?: boolean;
+  fromLedger?: boolean;
+}
+
+/** Failure types of the optional Claude summary step. */
+export const ClaudeFailureType = {
+  NotConfigured: "ClaudeNotConfigured",
+  Auth: "ClaudeAuthError",
+  InvalidRequest: "ClaudeInvalidRequest",
+  Refusal: "ClaudeRefusal",
+  RateLimited: "ClaudeRateLimited",
+  Server: "ClaudeServerError",
+  Timeout: "ClaudeTimeout",
+  Network: "ClaudeNetworkError",
+  Uncited: "ClaudeUncitedSummary",
+  Unknown: "ClaudeUnknownError",
+} as const;
+
+export const NON_RETRYABLE_CLAUDE_TYPES: string[] = [
+  ClaudeFailureType.NotConfigured,
+  ClaudeFailureType.Auth,
+  ClaudeFailureType.InvalidRequest,
+  ClaudeFailureType.Refusal,
+  ClaudeFailureType.Uncited,
+];
 
 // ---- Agent runs -----------------------------------------------------------------
 

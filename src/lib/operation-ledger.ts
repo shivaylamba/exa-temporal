@@ -137,7 +137,7 @@ export class OperationLedger {
     return this.db.prepare("SELECT temporal_attempt, outcome, cost_status, worker_pid FROM attempts WHERE op_key = ? ORDER BY id").all(opKey) as never;
   }
 
-  /** Cost picture for one workflow. Attempts still open count as unknown cost. */
+  /** Exa cost picture for one workflow. Attempts still open count as unknown cost. LLM calls (kind `llm.*`) are kept out. */
   summary(workflowId: string): CostSummary {
     const row = this.db
       .prepare(
@@ -146,7 +146,8 @@ export class OperationLedger {
            SUM(CASE WHEN cost_status = 'unknown' OR outcome IS NULL THEN 1 ELSE 0 END)            AS unknown,
            SUM(CASE WHEN outcome IS NULL OR outcome NOT IN ('ledger_hit', 'usage') THEN 1 ELSE 0 END) AS sent,
            SUM(CASE WHEN outcome = 'ledger_hit' THEN 1 ELSE 0 END)                                AS hits
-         FROM attempts WHERE workflow_id = ?`,
+         FROM attempts a WHERE a.workflow_id = ?
+           AND NOT EXISTS (SELECT 1 FROM operations o WHERE o.op_key = a.op_key AND o.kind LIKE 'llm.%')`,
       )
       .get(workflowId) as { reported: number; unknown: number | null; sent: number | null; hits: number | null };
     return {

@@ -10,5 +10,5 @@
     "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["src", "tests", "benchmarks", "scripts", "vitest.config.ts"]
+  "include": ["src", "tests", "benchmarks", "scripts", "vitest.config.ts", "examples"]
 }

@@ -12,6 +12,7 @@
  */
 import { parseArgs } from "node:util";
 import { Client, Connection, WorkflowFailedError, type WorkflowHandle } from "@temporalio/client";
+import { tracingRequested } from "./lib/otel-env";
 import { TASK_QUEUE_DEFAULT, type AgentResearchProgress, type ResearchProgress, type ResearchResult } from "./shared/types";
 import type { AgentResearchResult } from "./workflows/agent-research";
 
@@ -42,7 +43,9 @@ async function main() {
     return;
   }
   const connection = await Connection.connect({ address: process.env.TEMPORAL_ADDRESS ?? "localhost:7233" });
-  const client = new Client({ connection, namespace: process.env.TEMPORAL_NAMESPACE ?? "default" });
+  // With OTEL_EXPORTER_OTLP_ENDPOINT set, the StartWorkflow span here is the root of the run's trace.
+  const tracing = tracingRequested() ? await (await import("./lib/otel")).setupTracing({ serviceName: "exa-temporal-cli" }) : undefined;
+  const client = new Client({ connection, namespace: process.env.TEMPORAL_NAMESPACE ?? "default", plugins: tracing ? [tracing.plugin] : [] });
   const taskQueue = process.env.EXA_TEMPORAL_TASK_QUEUE ?? TASK_QUEUE_DEFAULT;
   const num = (v?: string) => (v === undefined ? undefined : Number(v));
   const [command, ...rest] = positionals;
@@ -94,6 +97,7 @@ async function main() {
     });
     await follow(handle, values["no-wait"], values.json);
   } finally {
+    await tracing?.shutdown();
     await connection.close();
   }
 }

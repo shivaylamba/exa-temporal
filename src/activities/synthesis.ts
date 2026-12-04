@@ -1,15 +1,29 @@
 /**
  * Persists evidence and writes the report.
  *
- * The report is extractive: every sentence in it is a highlight or page
- * excerpt Exa returned, with a numbered citation. No LLM is involved, so it
- * costs nothing and is reproducible. To add an LLM-written summary, call the
- * model in another activity that reads the same evidence.
+ * The report body is extractive: every quote in it is a highlight or page
+ * excerpt Exa returned, with a numbered citation, so it costs nothing and is
+ * reproducible. When the worker has Anthropic credentials, `summarizeEvidence`
+ * adds a Claude-written summary on top that cites the same numbers; citations
+ * to sources that do not exist are removed, and a summary with no valid
+ * citation is discarded.
  */
-import { Context } from "@temporalio/activity";
-import type { CostReport, ResearchStatus, SourceRef, StepProgress } from "../shared/types";
+import { ApplicationFailure, Context } from "@temporalio/activity";
+import Anthropic from "@anthropic-ai/sdk";
+import type { CostReport, ResearchStatus, SourceRef, StepProgress, SummaryResult } from "../shared/types";
+import { stableHash } from "../shared/research-plan";
+import {
+  ClaudeFailureType,
+  SUMMARY_SYSTEM_PROMPT,
+  buildSummaryPrompt,
+  checkCitations,
+  classifyClaudeError,
+  estimateClaudeCost,
+  summaryConfig,
+} from "../lib/claude-summary";
+import { redact } from "../lib/redact";
 import type { ActivityDeps } from "./runtime";
-import { workflowIdOf } from "./runtime";
+import { opKeyFor, startHeartbeat, throwIfCancelled, workflowIdOf } from "./runtime";
 
 export interface WriteReportInput {
   question: string;
@@ -18,6 +32,12 @@ export interface WriteReportInput {
   status: ResearchStatus;
   steps: StepProgress[];
   notes: string[];
+  summary?: SummaryResult;
+}
+
+export interface SummarizeInput {
+  question: string;
+  sources: SourceRef[];
 }
 
 export function createSynthesisActivities(deps: ActivityDeps) {
@@ -37,7 +57,126 @@ export function createSynthesisActivities(deps: ActivityDeps) {
     return { reportPath, reportMarkdown: markdown, cost };
   }
 
-  return { persistSources, writeReport };
+  /**
+   * Asks Claude for a short cited summary of the stored evidence. Goes through
+   * the operation ledger like the Exa calls, so a crash after Claude answered
+   * does not pay for the summary twice.
+   */
+  async function summarizeEvidence(input: SummarizeInput): Promise<SummaryResult> {
+    const config = deps.claude?.config ?? summaryConfig();
+    if (!config.enabled) return { status: "skipped", reason: config.reason };
+    if (input.sources.length === 0) return { status: "skipped", reason: "no sources" };
+
+    const ctx = Context.current();
+    const workflowId = workflowIdOf(ctx);
+    const documents = new Map(deps.evidence.getDocuments(workflowId).map((d) => [d.url, d.text]));
+    const items = input.sources.map((source, i) => ({ n: i + 1, source, pageText: documents.get(source.url) }));
+    const prompt = buildSummaryPrompt(input.question, items);
+    const requestHash = stableHash([config.model, config.effort, SUMMARY_SYSTEM_PROMPT, prompt]);
+    const opKey = opKeyFor(workflowId, { stepKey: "summary", requestHash });
+    const { op, attemptId } = deps.ledger.begin({ opKey, workflowId, stepKey: "summary", kind: "llm.claude.messages", requestHash, temporalAttempt: ctx.info.attempt });
+    if (op.status === "succeeded" && op.result_json) {
+      deps.ledger.finishAttempt(attemptId, { outcome: "ledger_hit", costStatus: "none", requestId: op.request_id ?? undefined });
+      return { ...(JSON.parse(op.result_json) as SummaryResult), fromLedger: true };
+    }
+
+    const stopHeartbeat = startHeartbeat(ctx);
+    const started = performance.now();
+    try {
+      // maxRetries 0: Temporal is the only retry layer, as for the Exa calls.
+      const client = deps.claude?.factory?.() ?? new Anthropic({ maxRetries: 0, timeout: 170_000 });
+      const stream = client.beta.messages.stream(
+        {
+          model: config.model,
+          max_tokens: 64000,
+          thinking: { type: "adaptive" },
+          output_config: { effort: config.effort },
+          // On a policy decline the API re-runs the request on Anthropic's recommended fallback model.
+          betas: ["server-side-fallback-2026-07-01"],
+          fallbacks: "default",
+          system: SUMMARY_SYSTEM_PROMPT,
+          messages: [{ role: "user", content: prompt }],
+        },
+        { signal: ctx.cancellationSignal },
+      );
+      const message = await stream.finalMessage();
+      const requestId = stream.request_id ?? undefined;
+
+      if (message.stop_reason === "refusal") {
+        const category = message.stop_details?.category ?? "unspecified";
+        deps.ledger.finishAttempt(attemptId, { outcome: "error", costStatus: "none", requestId, errorCategory: ClaudeFailureType.Refusal });
+        throw ApplicationFailure.create({ type: ClaudeFailureType.Refusal, nonRetryable: true, message: `Claude declined to summarise (category: ${category})` });
+      }
+      const text = message.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+      const check = checkCitations(text, input.sources.length);
+      if (check.cited.length === 0) {
+        deps.ledger.finishAttempt(attemptId, { outcome: "error", costStatus: "none", requestId, errorCategory: ClaudeFailureType.Uncited });
+        throw ApplicationFailure.create({ type: ClaudeFailureType.Uncited, nonRetryable: true, message: "Claude's summary cited no source, so it was discarded" });
+      }
+      const usage = message.usage;
+      const result: SummaryResult = {
+        status: "written",
+        markdown: check.text,
+        model: config.model,
+        servedBy: message.model,
+        requestId,
+        inputTokens: usage.input_tokens,
+        outputTokens: usage.output_tokens,
+        estimatedDollars: estimateClaudeCost(usage, message.model),
+        cited: check.cited,
+        removedCitations: check.invalid,
+        uncitedParagraphs: check.uncitedParagraphs,
+        truncated: message.stop_reason === "max_tokens",
+      };
+      deps.ledger.succeed(opKey, result, { requestId });
+      deps.ledger.finishAttempt(attemptId, { outcome: "ok", costStatus: "none", requestId });
+      deps.telemetry.emit({
+        event: "llm.call",
+        "temporal.workflow_id": workflowId,
+        "temporal.attempt": ctx.info.attempt,
+        ...deps.telemetry.base(),
+        "gen_ai.system": "anthropic",
+        "gen_ai.request.model": config.model,
+        "gen_ai.response.model": message.model,
+        "gen_ai.usage.input_tokens": usage.input_tokens,
+        "gen_ai.usage.output_tokens": usage.output_tokens,
+        outcome: "ok",
+        duration_ms: Math.round(performance.now() - started),
+      } as never);
+      return result;
+    } catch (error) {
+      if (ctx.cancellationSignal.aborted) {
+        deps.ledger.finishAttempt(attemptId, { outcome: "cancelled", costStatus: "unknown", errorCategory: "cancelled" });
+        throwIfCancelled(ctx);
+      }
+      if ((error as Error)?.name === "ApplicationFailure") throw error;
+      const c = classifyClaudeError(error);
+      deps.ledger.finishAttempt(attemptId, { outcome: "error", costStatus: c.outcomeUnknown ? "unknown" : "none", statusCode: c.status, requestId: c.requestId, errorCategory: c.type });
+      deps.telemetry.emit({
+        event: "llm.call",
+        "temporal.workflow_id": workflowId,
+        "temporal.attempt": ctx.info.attempt,
+        ...deps.telemetry.base(),
+        "gen_ai.system": "anthropic",
+        "gen_ai.request.model": config.model,
+        outcome: "error",
+        "error.type": c.type,
+        "http.response.status_code": c.status,
+        duration_ms: Math.round(performance.now() - started),
+      } as never);
+      throw ApplicationFailure.create({
+        type: c.type,
+        nonRetryable: !c.retryable,
+        message: redact(`Claude ${c.status ?? ""} ${c.message}`.replace(/\s+/g, " ").trim()),
+        nextRetryDelay: c.retryAfterMs,
+        details: [{ status: c.status, requestId: c.requestId }],
+      });
+    } finally {
+      stopHeartbeat();
+    }
+  }
+
+  return { persistSources, summarizeEvidence, writeReport };
 }
 
 function renderReport(r: WriteReportInput & {
@@ -51,6 +190,22 @@ function renderReport(r: WriteReportInput & {
   lines.push(`# ${r.question}`, "");
   lines.push(`Workflow \`${r.workflowId}\` · status **${r.status}** · ${r.sources.length} sources from ${r.queries.length} queries`, "");
   if (r.notes.length) lines.push(...r.notes.map((n) => `> ${n}`), "");
+
+  const sm = r.summary;
+  if (sm?.status === "written" && sm.markdown) {
+    lines.push("## Summary", "", sm.markdown, "");
+    const via = sm.servedBy && sm.servedBy !== sm.model ? `${sm.model}, answered by ${sm.servedBy} after a server-side fallback` : sm.model;
+    const extras = [
+      sm.removedCitations?.length ? `${sm.removedCitations.length} citation(s) to nonexistent sources removed` : "",
+      sm.uncitedParagraphs ? `${sm.uncitedParagraphs} paragraph(s) without a citation` : "",
+      sm.truncated ? "output hit max_tokens" : "",
+    ].filter(Boolean);
+    lines.push(
+      `_Written by Claude (${via}) from the sources below only; each [n] is a numbered source. ` +
+        `Check claims against the quotes before relying on them.${extras.length ? ` Checks: ${extras.join("; ")}.` : ""}_`,
+      "",
+    );
+  }
 
   lines.push("## Key evidence", "");
   r.sources.forEach((s, i) => {
@@ -82,6 +237,16 @@ function renderReport(r: WriteReportInput & {
       `requests whose cost is unknown (sent, never answered): ${r.cost.unknownCostRequests}.`,
   );
   lines.push("");
+  if (sm?.status === "written") {
+    lines.push(
+      `Summary: ${sm.inputTokens ?? "?"} input and ${sm.outputTokens ?? "?"} output tokens` +
+        `${sm.estimatedDollars !== undefined ? `, about $${sm.estimatedDollars.toFixed(4)} at list price` : ""} (Claude, billed separately from Exa)` +
+        `${sm.requestId ? `, request \`${sm.requestId}\`` : ""}${sm.fromLedger ? ", reused from the ledger" : ""}.`,
+      "",
+    );
+  } else if (sm?.reason) {
+    lines.push(`Summary: none, the report is extractive only (${sm.reason}).`, "");
+  }
   return lines.join("\n");
 }
 

@@ -47,7 +47,7 @@ interface Row {
 let mock: MockExa | undefined;
 
 function childEnv(extra: Record<string, string | undefined>): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, EXA_TEMPORAL_LOG: "silent", ...extra };
+  const env: NodeJS.ProcessEnv = { ...process.env, EXA_TEMPORAL_LOG: "silent", EXA_TEMPORAL_SUMMARY: "off", ...extra };
   if (mock) {
     env.EXA_BASE_URL = mock.url;
     env.EXA_API_KEY = "bench-key-0000000000000000";
