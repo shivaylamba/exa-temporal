@@ -1,0 +1,77 @@
+name: Quickstart feedback
+description: You tried the quickstart. Tell us how long it took and where you got stuck.
+title: "Quickstart feedback: "
+labels: ["quickstart-feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying this. Honest numbers help more than kind ones: if something took 20 minutes, say 20.
+        Please don't paste API keys, `.env` contents or full logs with keys in them.
+  - type: dropdown
+    id: finished
+    attributes:
+      label: Did you get a finished research report?
+      options:
+        - "Yes"
+        - "Yes, after help or a workaround"
+        - "No"
+    validations:
+      required: true
+  - type: input
+    id: minutes_to_first_search
+    attributes:
+      label: Minutes from `git clone` to the first completed search
+      description: The CLI prints `[searching] 1/3 steps` when the first search finishes. Leave empty if you never got there.
+      placeholder: "e.g. 7"
+  - type: input
+    id: minutes_to_report
+    attributes:
+      label: Minutes from `git clone` to the finished report
+      placeholder: "e.g. 9"
+  - type: checkboxes
+    id: background
+    attributes:
+      label: What had you used before?
+      options:
+        - label: Temporal
+        - label: Exa API
+        - label: Neither
+  - type: input
+    id: setup
+    attributes:
+      label: OS and Node version
+      placeholder: "macOS 15, Node 22.12"
+    validations:
+      required: true
+  - type: dropdown
+    id: temporal_cli
+    attributes:
+      label: Did you have the Temporal CLI installed before you started?
+      options:
+        - "Yes"
+        - "No, I installed it during the quickstart"
+    validations:
+      required: true
+  - type: textarea
+    id: stuck
+    attributes:
+      label: Where did you stop, guess, or have to look something up?
+      description: Each place, with the README step it was at and what you did. "Nowhere" is a useful answer too.
+    validations:
+      required: true
+  - type: checkboxes
+    id: extras
+    attributes:
+      label: Which extras did you try? (optional)
+      options:
+        - label: "`npm run demo:crash` (kill the worker mid-run)"
+        - label: "`npm run research -- agent ...` (Exa Agent run)"
+        - label: Claude summary (`ANTHROPIC_API_KEY` on the worker)
+        - label: Vercel AI SDK example (`examples/ai-sdk`)
+        - label: Tracing (`OTEL_EXPORTER_OTLP_ENDPOINT` or `EXA_TEMPORAL_OTEL=console`)
+  - type: textarea
+    id: anything_else
+    attributes:
+      label: Anything else
+      description: What would have made you stop and use something else? What would you use this for?

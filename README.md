@@ -226,5 +226,5 @@ tests/          unit/ contract/ failure-recovery/ helpers/
 benchmarks/     run.ts baseline.ts results/
 examples/ai-sdk/  Vercel AI SDK agent with an Exa tool
 scripts/        crash-demo.ts
-docs/           tutorial.md validation.md architecture.md attribution.md findings.md PRD-status.md cookbook/ transcripts/ examples/
+docs/           tutorial.md validation.md tester-brief.md architecture.md attribution.md findings.md PRD-status.md cookbook/ transcripts/ examples/
 ```

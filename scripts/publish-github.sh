@@ -24,6 +24,8 @@ case "$cmd" in
     if git ls-files --error-unmatch .env >/dev/null 2>&1; then echo ".env is tracked; refusing to push" >&2; exit 1; fi
     gh repo create "$name" "$visibility" --source . --remote origin --push \
       --description "Durable Exa search and research workflows on Temporal (TypeScript reference integration)"
+    # The Quickstart feedback issue form tags reports with this label; GitHub drops labels that don't exist.
+    gh label create quickstart-feedback --repo "$name" --color 0e8a16 --description "Tester reports from docs/tester-brief.md" >/dev/null 2>&1 || true
     echo
     echo "Optional: add your Exa key as a repository secret so the manual live smoke test can run:"
     echo "  gh secret set EXA_API_KEY --repo $name"

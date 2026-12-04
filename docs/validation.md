@@ -30,6 +30,8 @@ The PRD's target is a first search in under 5 minutes. The 31 s here is a lower 
 
 ## What real external validation still needs
 
+The kit for it is ready: [`docs/tester-brief.md`](tester-brief.md) (what to send testers) and a **Quickstart feedback** issue form (`.github/ISSUE_TEMPLATE/quickstart-feedback.yml`) that records time to first search, setup and where each person got stuck.
+
 - Three to five developers who have not seen the code, each timed from clone to first report, with notes on where they stopped. A good mix: one who knows Temporal and not Exa, one the other way round, one who knows neither.
 - One run on macOS and one on Windows (WSL); everything here ran on Linux.
 - The cookbook recipe reviewed by Temporal's DevRel team (`@temporalio/devrel` owns the repository), which is the real test of whether it fits there.
