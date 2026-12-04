@@ -58,7 +58,7 @@ All listed cases have a test, except: secret redaction is tested on failures, hi
 | 1 | Reference repository | ✅ (local; not yet pushed) |
 | 2 | Activities and workflow | ✅ |
 | 3 | Research CLI with progress | ✅ |
-| 4 | Reliability and compatibility tests | ✅ 65 tests; CI matrix Node 22/24 × exa-js 2.29.0/latest |
+| 4 | Reliability and compatibility tests | ✅ 66 tests; CI matrix Node 22/24 × exa-js 2.29.0/latest |
 | 5 | Architecture docs | ✅ |
 | 6 | Benchmark | ✅ mock and live results committed (`benchmarks/results/`) |
 | 7 | Attribution and KPI spec | ✅ `docs/attribution.md` |

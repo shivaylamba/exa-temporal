@@ -204,7 +204,7 @@ npm run research -- agent "What changed in the Temporal TypeScript SDK 1.27?" --
 
 ## 9. Test it without paying
 
-Three layers, all in `npm test` (65 tests, no paid requests):
+Three layers, all in `npm test` (66 tests, no paid requests):
 
 - **Unit** ([`tests/unit`](../tests/unit)): error classification, `Retry-After` parsing, redaction, hashing, ledger accounting.
 - **Contract** ([`tests/contract`](../tests/contract)): the real workflows on a real local Temporal server (`TestWorkflowEnvironment.createLocal`) against a mock Exa API ([`src/testing/mock-exa.ts`](../src/testing/mock-exa.ts)) that can return any status, hang, or answer and then hang. The mock records when each client closed its socket, which is how the cancellation tests check the request really stopped.

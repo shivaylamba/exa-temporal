@@ -159,7 +159,7 @@ Two honest notes. Scenario B is why the ledger exists: Temporal on its own recor
 ## Tests
 
 ```bash
-npm test       # 65 tests, no paid requests, about 2 minutes
+npm test       # 66 tests, no paid requests, about 2 minutes
 ```
 
 | Suite | What it checks |
@@ -195,6 +195,7 @@ CI (`.github/workflows/ci.yml`) runs them on Node 22 and 24 against exa-js 2.29.
 
 - The key is read from the environment and never written to workflow history, failures, logs or telemetry. Every failure message passes through redaction; a test checks the whole history and telemetry for the key.
 - Telemetry contains no query text or page content unless you set `EXA_TEMPORAL_LOG_QUERIES=1`, and stays on local disk.
+- `npm audit` reports 12 advisories (2 high), all in OpenTelemetry 1.x packages that `@temporalio/interceptors-opentelemetry` 1.27.0 (the latest) depends on, including a baggage-propagation memory issue and a Jaeger-propagator crash on malformed headers. They are loaded only when tracing is turned on (`src/lib/otel.ts` is imported lazily; the always-loaded span helper uses only `@opentelemetry/api`, which is not affected). Upgrade when Temporal moves the interceptor to OpenTelemetry 2.x.
 - Page text goes to the evidence store, not workflow history (history is stored by Temporal and replayed on every recovery).
 - The Claude summary sends Exa's highlights and clipped page text to Anthropic. It is off unless Anthropic credentials are set on the worker; `EXA_TEMPORAL_SUMMARY=off` or `summary: false` per run turns it off. Spans carry metadata only.
 - Cost: a 3-query research run with page text costs about $0.03 on the live API. The optional Claude summary adds roughly $0.03 to $0.08 at Claude Opus 5.5 list price (about 10k input tokens for 8 sources, plus thinking and output), reported separately in the report. Every run has a budget (default $0.10). Agent runs carry a server-side `budget.maxCostDollars` (Exa's minimum is $1).
