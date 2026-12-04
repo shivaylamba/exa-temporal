@@ -39,6 +39,9 @@ Full transcripts from the live API: [`docs/transcripts/`](docs/transcripts). The
 | **Cancellation that reaches the socket** | Temporal's cancellation signal is passed to exa-js, so cancelling a workflow aborts the HTTP request. Tests check the mock server sees the connection close. |
 | **Budgets and deadlines** | Cost is reserved before each call starts and settled with what Exa reports; a research deadline stops the network stages and still writes a report. |
 | **Attribution and telemetry** | `x-exa-integration: temporal-typescript` on every request; one structured record per Exa call (attempt, outcome, status, request ID, cost, error type) with no keys, queries or page text. |
+| **OpenTelemetry** | Optional. One trace per run: Temporal's spans from the CLI through the workflow and activities, plus an `exa.<operation>` span per request. |
+| **Claude summary** | Optional. With `ANTHROPIC_API_KEY` on the worker, Claude Opus 5.5 writes a summary of the evidence at the top of the report, citing the same numbered sources; bad citations are removed. |
+| **Vercel AI SDK agent** | [`examples/ai-sdk`](examples/ai-sdk): a `generateText` agent whose `exaSearch` tool is this repo's search activity. |
 
 ## Quickstart
 
@@ -88,6 +91,8 @@ npm run research -- cancel <workflowId>
 
 **The crash demo by hand:** start a research run, `Ctrl-C` (or `kill -9`) the worker while it is searching, start `npm run worker` again, and watch the same workflow finish. `npm run demo:crash` does this for you and prints what each call did. Add `-- --after-answer` for the ledger case, or `-- --mock` to run it offline.
 
+**Step by step:** [`docs/tutorial.md`](docs/tutorial.md) builds the whole thing up from a single activity, with what goes wrong at each step without it.
+
 **Offline:** `npm run mock` starts a fake Exa API on port 18990; run the worker with `EXA_BASE_URL=http://127.0.0.1:18990 EXA_API_KEY=anything`.
 
 ## Architecture
@@ -98,20 +103,32 @@ flowchart LR
   T <--> W[Worker]
   subgraph W[Worker process]
     WF[researchWorkflow<br/>agentResearchWorkflow<br/><i>deterministic, no I/O</i>]
-    A[Activities<br/>searchActivity · getContentsActivity<br/>startAgentRun · waitForAgentRun · cancelAgentRun<br/>persistSources · writeReport]
+    A[Activities<br/>searchActivity · getContentsActivity<br/>startAgentRun · waitForAgentRun · cancelAgentRun<br/>persistSources · summarizeEvidence · writeReport]
     WF -->|schedules| A
   end
   A -->|exa-js + signal, timeout,<br/>x-exa-integration| EXA[Exa API<br/>/search /contents /agent/runs]
   A --> L[(Operation ledger<br/>SQLite)]
   A --> E[(Evidence store<br/>sources, page text, reports)]
-  A --> O[telemetry.jsonl]
+  A --> O[telemetry.jsonl / OTel spans]
+  A -.->|optional summary| C[Claude API]
 ```
 
 More detail, including what is and is not exactly-once: [`docs/architecture.md`](docs/architecture.md).
 
 ## Reliability, measured
 
-`npm run bench` runs the same 8-search job three ways and kills it at the same point ([results](benchmarks/results/mock.md), mock API at 400 ms per search):
+`npm run bench` runs the same job three ways and kills it at the same point. Against the live API (`npm run bench -- --live`, 6 searches, [results](benchmarks/results/live.md)):
+
+| Scenario | Runner | Requests sent | Answered twice | Billed | Unknown cost |
+|---|---|---|---|---|---|
+| A: killed while search 4 is in flight | plain async loop, rerun | 10 | 3 | $0.063 | 1 |
+| | Temporal | 7 | 0 | $0.042 | 1 |
+| | Temporal + ledger | 7 | 0 | $0.042 | 1 |
+| B: killed right after search 3 answered | plain async loop, rerun | 9 | 3 | $0.063 | 0 |
+| | Temporal | 7 | **1** | $0.049 | 0 |
+| | Temporal + ledger | 6 | **0** | $0.042 | 0 |
+
+Against the mock API (8 searches at 400 ms each, [results](benchmarks/results/mock.md)):
 
 | Scenario | Runner | Requests sent | Answered twice | Billed | Unknown cost | Finished |
 |---|---|---|---|---|---|---|
@@ -122,7 +139,7 @@ More detail, including what is and is not exactly-once: [`docs/architecture.md`]
 | | Temporal | 9 | **1** | $0.045 | 0 | yes |
 | | Temporal + ledger | 8 | **0** | $0.040 | 0 | yes |
 
-Two honest notes. Scenario B is why the ledger exists: Temporal on its own records an activity's result only when the activity returns, so a crash in that window pays for the search again. And on a job this small, rerunning the plain loop is *faster* (3 s against 10 s for Temporal, which includes starting a new worker process and waiting out the 2 s heartbeat timeout and the 5 s sticky-queue timeout). Durability pays off in cost and in jobs long enough that redoing them hurts; with a second worker already running, recovery is just the heartbeat timeout.
+Two honest notes. Scenario B is why the ledger exists: Temporal on its own records an activity's result only when the activity returns, so a crash in that window pays for the search again. And on a job this small, rerunning the plain loop is *faster* (live: 1.4 s against 9.4 s; mock: 3 s against 10 s for Temporal, which includes starting a new worker process and waiting out the 2 s heartbeat timeout and the 5 s sticky-queue timeout). Durability pays off in cost and in jobs long enough that redoing them hurts; with a second worker already running, recovery is just the heartbeat timeout.
 
 ## Behaviour reference
 
@@ -142,7 +159,7 @@ Two honest notes. Scenario B is why the ledger exists: Temporal on its own recor
 ## Tests
 
 ```bash
-npm test       # 47 tests, no paid requests, about 75 s
+npm test       # 65 tests, no paid requests, about 2 minutes
 ```
 
 | Suite | What it checks |
@@ -150,6 +167,9 @@ npm test       # 47 tests, no paid requests, about 75 s
 | `tests/unit` | error classification, Retry-After parsing, redaction, URL normalisation and ranking, stable hashing, ledger accounting |
 | `tests/contract/research.test.ts` | the workflow on a real local Temporal server against the mock API: happy path, attribution headers, no secrets in history or telemetry, 401 fail-fast, 503 retry, 429 Retry-After, Retry-After past deadline, cancellation mid-request and during backoff, budget, deadline, input validation, progress query, replay determinism |
 | `tests/contract/agent.test.ts` | Agent runs: single create, $1 minimum budget, late answer reconciled by metadata, deduplicated by Idempotency-Key, `ledger-only` mode refuses an ambiguous create, server-side cancel, cancel during create |
+| `tests/contract/summary.test.ts` | Claude summary against a mock Messages API (server-sent events): request shape, citation check, fallback model reported, refusal and 401 not retried, 429 `Retry-After`, 529 retried, ledger reuse |
+| `tests/contract/tracing.test.ts` | one trace from `StartWorkflow` to each `exa.*` span, with no query text or key on spans |
+| `tests/contract/ai-sdk.test.ts` | the AI SDK example with the AI SDK's mock model: activity order in history, search cap, replay without calling the model |
 | `tests/failure-recovery` | SIGKILLs real worker processes: mid-run, after-answer-before-record (ledger), and while polling an Agent run |
 
 CI (`.github/workflows/ci.yml`) runs them on Node 22 and 24 against exa-js 2.29.0 and latest. A manual workflow run can add a live smoke test using the `EXA_API_KEY` secret.
@@ -166,13 +186,18 @@ CI (`.github/workflows/ci.yml`) runs them on Node 22 and 24 against exa-js 2.29.
 | `EXA_BASE_URL` | Exa | point at the mock |
 | `EXA_TEMPORAL_AGENT_IDEMPOTENCY` | `header` | `ledger-only`: no Idempotency-Key; ambiguous creates fail instead |
 | `EXA_TEMPORAL_LOG` / `EXA_TEMPORAL_LOG_QUERIES` | `info` / `0` | `silent`; `1` adds query text to local logs |
+| `ANTHROPIC_API_KEY` | | turns on the Claude summary (or `ant auth login` and `EXA_TEMPORAL_SUMMARY=claude`) |
+| `EXA_TEMPORAL_SUMMARY` | `auto` | `auto`: on when Anthropic credentials are set; `claude`; `off` |
+| `EXA_TEMPORAL_SUMMARY_MODEL` / `_EFFORT` | `claude-opus-5-5` / `medium` | |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | | turns on tracing over OTLP/HTTP; `EXA_TEMPORAL_OTEL=console` prints spans instead |
 
 ## Security and cost
 
 - The key is read from the environment and never written to workflow history, failures, logs or telemetry. Every failure message passes through redaction; a test checks the whole history and telemetry for the key.
 - Telemetry contains no query text or page content unless you set `EXA_TEMPORAL_LOG_QUERIES=1`, and stays on local disk.
 - Page text goes to the evidence store, not workflow history (history is stored by Temporal and replayed on every recovery).
-- Cost: a 3-query research run with page text costs about $0.03 on the live API. Every run has a budget (default $0.10). Agent runs carry a server-side `budget.maxCostDollars` (Exa's minimum is $1).
+- The Claude summary sends Exa's highlights and clipped page text to Anthropic. It is off unless Anthropic credentials are set on the worker; `EXA_TEMPORAL_SUMMARY=off` or `summary: false` per run turns it off. Spans carry metadata only.
+- Cost: a 3-query research run with page text costs about $0.03 on the live API. The optional Claude summary adds roughly $0.03 to $0.08 at Claude Opus 5.5 list price (about 10k input tokens for 8 sources, plus thinking and output), reported separately in the report. Every run has a budget (default $0.10). Agent runs carry a server-side `budget.maxCostDollars` (Exa's minimum is $1).
 
 ## Troubleshooting
 
@@ -192,11 +217,13 @@ src/
   activities/   search.ts contents.ts agent.ts synthesis.ts runtime.ts (ledger + heartbeat + cancellation wrapper)
   workflows/    research.ts agent-research.ts
   lib/          exa-client.ts error-classifier.ts operation-ledger.ts evidence-store.ts telemetry.ts redact.ts db.ts faults.ts
+                claude-summary.ts otel.ts exa-span.ts
   shared/       types.ts research-plan.ts (pure: imported by workflows)
-  testing/      mock-exa.ts
+  testing/      mock-exa.ts mock-anthropic.ts
   worker.ts cli.ts
 tests/          unit/ contract/ failure-recovery/ helpers/
 benchmarks/     run.ts baseline.ts results/
+examples/ai-sdk/  Vercel AI SDK agent with an Exa tool
 scripts/        crash-demo.ts
-docs/           architecture.md attribution.md findings.md PRD-status.md transcripts/ examples/
+docs/           tutorial.md architecture.md attribution.md findings.md PRD-status.md cookbook/ transcripts/ examples/
 ```

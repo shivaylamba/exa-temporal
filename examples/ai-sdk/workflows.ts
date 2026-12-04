@@ -85,6 +85,8 @@ export async function aiSdkResearchWorkflow(input: AiSdkResearchInput): Promise<
     prompt: input.question,
     tools: { exaSearch },
     stopWhen: isStepCount(input.maxSteps ?? 6),
+    // Temporal retries the model activity; don't retry it a second time from the AI SDK.
+    maxRetries: 0,
   });
 
   return {

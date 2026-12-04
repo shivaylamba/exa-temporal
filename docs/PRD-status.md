@@ -19,7 +19,7 @@
 | FR-11 | Create and track Agent runs | ✅ | `agentResearchWorkflow` |
 | FR-12 | Resume polling with recorded run ID | ✅ | crash test: new worker polls the same run, one create |
 | FR-13 | Workflow and research budgets | ✅ | cost reservation, deadline, query/source/concurrency caps; Agent server-side budget |
-| FR-14 | Structured, cited report | 🟡 | Extractive markdown with numbered citations and provenance table. No LLM-written prose (P1, optional). |
+| FR-14 | Structured, cited report | ✅ | Extractive markdown with numbered citations and provenance table; optional Claude-written summary on top (`summarizeEvidence`), citations checked against the sources |
 
 ## P1 items
 
@@ -27,10 +27,10 @@
 |---|---|
 | Agent create / poll / cancel | ✅ including server-side cancel and cancel-during-create |
 | Configurable budgets | ✅ |
-| LLM-generated report | ⬜ add an activity that reads the evidence store; the workflow already separates gathering from writing |
-| OpenTelemetry | 🟡 telemetry uses OTel attribute names; `@temporalio/interceptors-opentelemetry` not wired in |
+| LLM-generated report | ✅ `summarizeEvidence`: official Anthropic SDK, Claude Opus 5.5, streaming, server-side refusal fallbacks, ledger-backed; 9 contract tests against a mock Messages API. Not run against the live Claude API (no key in the build environment) |
+| OpenTelemetry | ✅ Temporal `OpenTelemetryPlugin` on worker and CLI + an `exa.<operation>` span per request; OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; tested with an in-memory exporter |
 | Evidence persistence | ✅ SQLite; production needs a shared store (see architecture.md) |
-| Vercel AI SDK example | ⬜ |
+| Vercel AI SDK example | ✅ `examples/ai-sdk`: `@temporalio/vercel-ai-sdk` agent with an `exaSearch` tool; mock-model test with replay; live run in `docs/transcripts/ai-sdk-live.txt` |
 
 ## Reliability requirements (§8)
 
@@ -58,12 +58,12 @@ All listed cases have a test, except: secret redaction is tested on failures, hi
 | 1 | Reference repository | ✅ (local; not yet pushed) |
 | 2 | Activities and workflow | ✅ |
 | 3 | Research CLI with progress | ✅ |
-| 4 | Reliability and compatibility tests | ✅ 47 tests; CI matrix Node 22/24 × exa-js 2.29.0/latest |
+| 4 | Reliability and compatibility tests | ✅ 65 tests; CI matrix Node 22/24 × exa-js 2.29.0/latest |
 | 5 | Architecture docs | ✅ |
-| 6 | Benchmark | ✅ mock results committed; `--live` available |
+| 6 | Benchmark | ✅ mock and live results committed (`benchmarks/results/`) |
 | 7 | Attribution and KPI spec | ✅ `docs/attribution.md` |
-| 8 | Tutorial | 🟡 README quickstart + crash walkthrough; no long-form tutorial |
-| 9 | Temporal AI Cookbook contribution | ⬜ |
+| 8 | Tutorial | ✅ `docs/tutorial.md` |
+| 9 | Temporal AI Cookbook contribution | 🟡 recipe written, checked with the cookbook's own scripts and run live; `docs/cookbook/` has the patch and PR text. Not submitted: needs a fork and a PR from a person |
 
 ## Definition of done (§15)
 
