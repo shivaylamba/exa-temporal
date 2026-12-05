@@ -63,7 +63,7 @@ All listed cases have a test, except: secret redaction is tested on failures, hi
 | 6 | Benchmark | ✅ mock and live results committed (`benchmarks/results/`) |
 | 7 | Attribution and KPI spec | ✅ `docs/attribution.md` |
 | 8 | Tutorial | ✅ `docs/tutorial.md` |
-| 9 | Temporal AI Cookbook contribution | 🟡 recipe written, checked with the cookbook's own scripts and run live; `docs/cookbook/` has the patch and PR text. Not submitted: needs a fork and a PR from a person |
+| 9 | Temporal AI Cookbook contribution | ✅ recipe written, checked with the cookbook's own scripts, run live, and submitted as [temporalio/ai-cookbook#290](https://github.com/temporalio/ai-cookbook/pull/290); awaiting review |
 
 ## Definition of done (§15)
 
