@@ -24,6 +24,7 @@ The PRD's target is a first search in under 5 minutes. The 31 s here is a lower 
 
 | Found | Fix |
 |---|---|
+| The extra searches added "official documentation" and "recent developments" to the question, which read badly in every report and asked Exa for something other than the question | the planner keeps the question and varies Exa parameters (`objective`, `startPublishedDate`, `category`); all five searches checked against the live API on 2026-12-05, each returning a different set of sources, $0.007 each |
 | Exa highlights can start with markdown headings (`## 27.2.1. …`), which rendered as headings inside the report's bullet list | `oneLine()` strips heading markers; unit test |
 | (earlier) `npm run server` failed on a fresh clone because `.data/` did not exist | the script creates it |
 | (earlier) behind an HTTP proxy, Node's `fetch` ignores `HTTPS_PROXY` and exa-js fails with `fetch failed` | `NODE_USE_ENV_PROXY=1`, in Troubleshooting |

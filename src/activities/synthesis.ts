@@ -188,7 +188,7 @@ function renderReport(r: WriteReportInput & {
 }): string {
   const lines: string[] = [];
   lines.push(`# ${r.question}`, "");
-  lines.push(`Workflow \`${r.workflowId}\` · status **${r.status}** · ${r.sources.length} sources from ${r.queries.length} queries`, "");
+  lines.push(`Workflow \`${r.workflowId}\` · status **${r.status}** · ${r.sources.length} sources from ${r.queries.length} searches`, "");
   if (r.notes.length) lines.push(...r.notes.map((n) => `> ${n}`), "");
 
   const sm = r.summary;
@@ -219,7 +219,7 @@ function renderReport(r: WriteReportInput & {
     const meta = [s.publishedDate?.slice(0, 10), s.author].filter(Boolean).join(" · ");
     lines.push(`### [${i + 1}] ${s.title ?? s.url}`);
     lines.push(`${s.url}${meta ? ` — ${meta}` : ""}`);
-    lines.push(`Found by queries ${s.queryIndexes.map((q) => `#${q + 1}`).join(", ")} · Exa request \`${s.requestId ?? "n/a"}\``, "");
+    lines.push(`Found by searches ${s.queryIndexes.map((q) => `#${q + 1}`).join(", ")} · Exa request \`${s.requestId ?? "n/a"}\``, "");
     for (const h of s.highlights.slice(0, 3)) lines.push(`> ${clip(oneLine(h), 600)}`, "");
     const doc = r.documents.get(s.url);
     if (doc) lines.push(`<details><summary>Page text (${doc.text.length} characters stored)</summary>\n\n${doc.text.slice(0, 1200)}${doc.text.length > 1200 ? " …" : ""}\n\n</details>`, "");

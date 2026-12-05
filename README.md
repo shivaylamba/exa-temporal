@@ -33,7 +33,8 @@ Full transcripts from the live API: [`docs/transcripts/`](docs/transcripts). The
 
 | | |
 |---|---|
-| **Durable research workflow** | Plans queries, runs Exa searches as activities (bounded concurrency), deduplicates sources, fetches page text with one `/contents` call, stores evidence, and writes a cited markdown report. |
+| **Durable research workflow** | Plans searches, runs them on Exa as activities (bounded concurrency), deduplicates sources, fetches page text with one `/contents` call, stores evidence, and writes a cited markdown report. |
+| **Search planning with Exa parameters** | Every search sends the question itself with an `objective` saying what it is for, and the searches differ by Exa parameters: the whole web, published in the last 12 months, `news`, `publication`, `personal site`. No words are added to the question. |
 | **Crash recovery** | Completed steps come back from Temporal history on replay; the in-flight step is retried on another worker. |
 | **Operation ledger** | Closes the gap Temporal leaves: if a worker dies *after* Exa answered but *before* Temporal recorded it, the retry gets the stored answer instead of paying again. |
 | **Exa Agent runs** | Created once even across crashes and timeouts (ledger → reconcile by metadata → `Idempotency-Key`), polled durably, and cancelled **on Exa's side** when the workflow is cancelled. |

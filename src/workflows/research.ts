@@ -1,5 +1,5 @@
 /**
- * Durable research workflow: plan queries, search, deduplicate, fetch page
+ * Durable research workflow: plan searches, search, deduplicate, fetch page
  * text, store evidence, write a cited report.
  *
  * Every network call is an activity. Temporal records each activity's result
@@ -19,7 +19,7 @@ import {
   sleep,
 } from "@temporalio/workflow";
 import type { Activities } from "../activities";
-import { mergeSources, planQueries, resolveLimits, InvalidResearchInput } from "../shared/research-plan";
+import { legacyPlanQueries, mergeSources, planSearches, resolveLimits, InvalidResearchInput } from "../shared/research-plan";
 import {
   ExaFailureType,
   NON_RETRYABLE_CLAUDE_TYPES,
@@ -94,10 +94,19 @@ export async function researchWorkflow(input: ResearchInput): Promise<ResearchRe
   }
   progress.budgetDollars = limits.maxCostDollars;
   const tuning = input.tuning ?? {};
-  const queries = planQueries(input.question, limits.maxQueries, input.queries);
+  // patched(): runs started before the search planner existed replay with the queries they recorded.
+  const plan = patched("search-planner")
+    ? planSearches(input.question, limits.maxQueries, Date.now(), input.queries)
+    : legacyPlanQueries(input.question, limits.maxQueries, input.queries).map((query) => ({ query, angle: "", filters: {} }));
+  const queries = plan.map((p) => (p.angle ? `${p.query} · ${p.angle}` : p.query));
   const deadlineAt = Date.now() + limits.maxDurationSeconds * 1000; // workflow time: deterministic on replay
 
-  const searchSteps: StepProgress[] = queries.map((q, i) => ({ key: `search:${i}`, kind: "search", label: `Search #${i + 1}: ${q}`, status: "pending" }));
+  const searchSteps: StepProgress[] = plan.map((p, i) => ({
+    key: `search:${i}`,
+    kind: "search",
+    label: `Search #${i + 1}: ${queries[i]}`,
+    status: "pending",
+  }));
   progress.steps.push(...searchSteps);
 
   const completed: Array<{ index: number; result: SearchActivityResult }> = [];
@@ -124,7 +133,7 @@ export async function researchWorkflow(input: ResearchInput): Promise<ResearchRe
     progress.stage = "searching";
     let next = 0;
     const lane = async () => {
-      while (next < queries.length && !fatal) {
+      while (next < plan.length && !fatal) {
         const index = next++;
         const step = searchSteps[index];
         const estimate = limits.estimatedSearchCostDollars;
@@ -137,8 +146,9 @@ export async function researchWorkflow(input: ResearchInput): Promise<ResearchRe
         try {
           const result = await exaActivities(tuning, deadlineAt - Date.now()).searchActivity({
             stepKey: step.key,
-            query: queries[index],
+            query: plan[index].query,
             numResults: limits.resultsPerQuery,
+            filters: plan[index].filters,
             requestTimeoutMs: tuning.requestTimeoutMs,
           });
           settle(estimate, result.costDollars, result.interruptedAttempts);
@@ -158,7 +168,7 @@ export async function researchWorkflow(input: ResearchInput): Promise<ResearchRe
       }
     };
     // allSettled, not all: on cancellation every lane must finish cancelling before the partial report is written.
-    const lanes = await Promise.allSettled(Array.from({ length: Math.min(limits.maxConcurrent, queries.length) }, lane));
+    const lanes = await Promise.allSettled(Array.from({ length: Math.min(limits.maxConcurrent, plan.length) }, lane));
     const rejected = lanes.find((l): l is PromiseRejectedResult => l.status === "rejected");
     if (rejected) throw rejected.reason;
     if (fatal) return;

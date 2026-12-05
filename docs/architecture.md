@@ -33,11 +33,12 @@ There is exactly one retry layer. exa-js does not retry, and the activities do n
 ## Research workflow (`src/workflows/research.ts`)
 
 ```
-validate limits ─► plan queries ─► search lanes (maxConcurrent) ─► merge + rank ─► /contents ─► persist ─► report
+validate limits ─► plan searches ─► search lanes (maxConcurrent) ─► merge + rank ─► /contents ─► persist ─► report
                                      │  reserve estimated cost before each call, settle with reported cost
                                      └─ deadline timer cancels this scope; the report is still written
 ```
 
+- **Search plan.** `planSearches` (`src/shared/research-plan.ts`) is pure and uses workflow time, so a replay plans the same searches. Each search sends the question unchanged, since Exa's search takes natural-language queries, plus an `objective` that says what the search is for. Searches 2 to 5 add one Exa parameter each: `startPublishedDate` 12 months back, `category: "news"`, `category: "publication"`, `category: "personal site"`. More than 5 are never planned; pass `queries` to choose your own. Filters are part of the ledger's request hash. Runs started before the planner changed replay with the old query list (`patched("search-planner")`).
 - **Budget.** Before a call starts, its estimated cost is reserved; when it finishes, the reservation is replaced by the cost Exa reported (or kept, if the cost is unknown). A call that would take known + reserved spend past the limit is skipped, so concurrent calls cannot overshoot by more than estimation error.
 - **Deadline.** The network stages run in their own `CancellationScope`. A durable timer cancels that scope at the deadline; in-flight requests are aborted, and the workflow writes a report from what it has, with status `deadline_exceeded`. Activities also get `scheduleToCloseTimeout` = time left, so no retry starts after the deadline.
 - **Cancellation.** Activities use `WAIT_CANCELLATION_COMPLETED`, so the workflow continues only once each activity confirms it stopped, and "cancelled" in history means the request really was aborted. The workflow then stores the partial evidence in a non-cancellable scope before ending as cancelled.

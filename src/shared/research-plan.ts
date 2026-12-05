@@ -2,7 +2,7 @@
  * Pure helpers used inside the research workflow. No I/O, no clocks, no
  * randomness: workflow code must produce the same commands on every replay.
  */
-import type { ResearchInput, ResearchLimits, SourceRef, SearchActivityResult } from "./types";
+import type { PlannedSearch, ResearchInput, ResearchLimits, SearchFilters, SourceRef, SearchActivityResult } from "./types";
 
 export const DEFAULT_LIMITS: Required<ResearchLimits> = {
   maxQueries: 3,
@@ -48,10 +48,44 @@ export function resolveLimits(input: ResearchInput): Required<ResearchLimits> {
 }
 
 /**
- * Deterministic query planner. Swap in an LLM planner by running it in an
- * activity; the workflow only needs the list of strings it returns.
+ * Deterministic search planner. Every search sends the question itself, which
+ * is what Exa's search is built for, and differs only in Exa parameters:
+ *
+ *   1. the whole web;
+ *   2. pages published in the last 12 months;
+ *   3. news coverage (`category: "news"`);
+ *   4. articles and papers (`category: "publication"`);
+ *   5. first-hand writing on personal sites and blogs (`category: "personal site"`).
+ *
+ * Each carries an `objective` that tells Exa what the search is for. `nowMs`
+ * is workflow time, so the plan is the same on replay. Explicit queries replace
+ * the plan and keep the objective. Swap in an LLM planner by running it in an
+ * activity that returns the same shape.
  */
-export function planQueries(question: string, maxQueries: number, explicit?: string[]): string[] {
+export function planSearches(question: string, maxQueries: number, nowMs: number, explicit?: string[]): PlannedSearch[] {
+  const q = question.trim().replace(/\s+/g, " ");
+  const objective = `Find sources that help answer this question: "${q}". Prefer pages that address it directly, and primary sources over aggregators and listings.`;
+  if (explicit?.length) {
+    return dedupeStrings(explicit.map((s) => s.trim()))
+      .slice(0, maxQueries)
+      .map((query) => ({ query, angle: "", filters: { objective } }));
+  }
+  const since = new Date(nowMs - 365 * 86_400_000).toISOString().slice(0, 10);
+  const angles: Array<[string, SearchFilters]> = [
+    ["", {}],
+    [`published since ${since}`, { startPublishedDate: `${since}T00:00:00.000Z` }],
+    ["news", { category: "news" }],
+    ["articles and papers", { category: "publication" }],
+    ["personal sites and blogs", { category: "personal site" }],
+  ];
+  return angles.slice(0, maxQueries).map(([angle, filters]) => ({ query: q, angle, filters: { objective, ...filters } }));
+}
+
+/**
+ * The planner before `planSearches`: the question plus fixed suffixes. Kept so
+ * that runs started before the change replay with the searches they recorded.
+ */
+export function legacyPlanQueries(question: string, maxQueries: number, explicit?: string[]): string[] {
   const q = question.trim().replace(/\s+/g, " ");
   const candidates = explicit?.length
     ? explicit.map((s) => s.trim())

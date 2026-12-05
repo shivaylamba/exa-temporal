@@ -3,7 +3,7 @@ import { ExaAbortError, ExaError, ExaTimeoutError } from "exa-js";
 import { classifyExaError, toApplicationFailure } from "../../src/lib/error-classifier";
 import { parseRetryAfter, createExaClient } from "../../src/lib/exa-client";
 import { redact, redactDeep, registerSecret } from "../../src/lib/redact";
-import { canonicalJson, mergeSources, normalizeUrl, planQueries, resolveLimits, stableHash } from "../../src/shared/research-plan";
+import { canonicalJson, legacyPlanQueries, mergeSources, normalizeUrl, planSearches, resolveLimits, stableHash } from "../../src/shared/research-plan";
 import { openDatabase } from "../../src/lib/db";
 import { OperationLedger } from "../../src/lib/operation-ledger";
 import { tempDataDir } from "../helpers/harness";
@@ -91,9 +91,26 @@ describe("research planning (pure, replay-safe)", () => {
     expect(() => resolveLimits({ question: "abc", limits: { maxCostDollars: 0 } })).toThrow(/maxCostDollars/);
   });
 
-  it("plans distinct queries, or uses the caller's", () => {
-    expect(planQueries("temporal", 3)).toEqual(["temporal", "temporal official documentation", "temporal recent developments"]);
-    expect(planQueries("x", 5, ["a", "A", "b"])).toEqual(["a", "b"]);
+  it("plans searches that differ by Exa parameters, not by words added to the question", () => {
+    const now = Date.parse("2026-12-05T10:00:00Z");
+    const plan = planSearches("  how do   teams retry? ", 5, now);
+    expect(plan.map((p) => p.query)).toEqual(Array(5).fill("how do teams retry?"));
+    expect(plan.map((p) => p.angle)).toEqual(["", "published since 2025-12-05", "news", "articles and papers", "personal sites and blogs"]);
+    expect(plan[1].filters.startPublishedDate).toBe("2025-12-05T00:00:00.000Z");
+    expect(plan.map((p) => p.filters.category)).toEqual([undefined, undefined, "news", "publication", "personal site"]);
+    for (const p of plan) expect(p.filters.objective).toContain('"how do teams retry?"');
+    expect(planSearches("q", 10, now)).toHaveLength(5); // five angles, however many are allowed
+    expect(planSearches("q", 2, now)).toEqual(planSearches("q", 2, now)); // same workflow time, same plan
+  });
+
+  it("uses the caller's queries, deduplicated, with the objective", () => {
+    const plan = planSearches("why?", 5, 0, ["a", "A", "b"]);
+    expect(plan.map((p) => [p.query, p.angle])).toEqual([["a", ""], ["b", ""]]);
+    expect(plan[0].filters).toEqual({ objective: expect.stringContaining('"why?"') });
+  });
+
+  it("keeps the old planner for runs recorded before the change", () => {
+    expect(legacyPlanQueries("temporal", 3)).toEqual(["temporal", "temporal official documentation", "temporal recent developments"]);
   });
 
   it("normalizes URLs for deduplication", () => {

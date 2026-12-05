@@ -139,7 +139,8 @@ export async function startMockExa(options: MockOptions = {}): Promise<MockExa> 
 
   function route(method: string, path: string, body: any, headers: http.IncomingHttpHeaders, n: number): [number, unknown] {
     if (method === "POST" && path === "/search") {
-      const q = String(body?.query ?? "");
+      // Filters change the results, as they do on the real API: the same query with another category is another search.
+      const q = [body?.query, body?.category, body?.startPublishedDate?.slice(0, 10)].filter(Boolean).join(" ");
       const num = Math.min(Number(body?.numResults ?? 5), 10);
       return [200, { requestId: `mock-${n}`, resolvedSearchType: "neural", results: fakeResults(q, num), costDollars: { total: cfg.costPerSearch } }];
     }

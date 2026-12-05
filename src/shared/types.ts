@@ -119,12 +119,32 @@ export interface CostReport {
   unknownCostRequests: number;
 }
 
+/** Exa search parameters a planned search may set. The activity fixes the rest (`type: "auto"`, highlights). */
+export interface SearchFilters {
+  /** What the search is for, beyond the query: Exa uses it to rank and exclude results. */
+  objective?: string;
+  /** ISO 8601. Only results published on or after this time. */
+  startPublishedDate?: string;
+  category?: "news" | "publication" | "personal site" | "company" | "financial report" | "people";
+  includeDomains?: string[];
+  excludeDomains?: string[];
+}
+
 export interface SearchActivityInput {
   /** Stable key for this step within the workflow, e.g. `search:0`. */
   stepKey: string;
   query: string;
   numResults: number;
+  filters?: SearchFilters;
   requestTimeoutMs?: number;
+}
+
+/** One search the planner chose: the query, the Exa parameters, and a short description for reports. */
+export interface PlannedSearch {
+  query: string;
+  /** e.g. "news", "published since 2025-12-05"; empty for the plain search. */
+  angle: string;
+  filters: SearchFilters;
 }
 
 export interface SearchActivityResult {
@@ -190,6 +210,7 @@ export interface ResearchProgress {
 export interface ResearchResult {
   status: ResearchStatus;
   question: string;
+  /** One entry per search sent: the query, then the angle after " · " (e.g. "news"). */
   queries: string[];
   sources: SourceRef[];
   reportPath: string;

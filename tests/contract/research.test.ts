@@ -60,9 +60,16 @@ describe("research workflow (mock Exa)", () => {
     const result: ResearchResult = await handle.result();
 
     expect(result.status).toBe("completed");
-    expect(mock.calls("POST /search")).toHaveLength(3);
+    const searches = mock.calls("POST /search").map((c) => c.body);
+    expect(searches).toHaveLength(3);
     expect(mock.calls("POST /contents")).toHaveLength(1);
-    // Three queries x five results, two URLs shared by every query -> 3*3 + 2 = 11 unique, capped at maxSources 8.
+    // One question, three angles chosen with Exa parameters rather than words appended to the query.
+    expect(new Set(searches.map((b) => b.query)).size).toBe(1);
+    for (const b of searches) expect(b.objective).toMatch(/^Find sources that help answer this question/);
+    expect(searches.filter((b) => b.startPublishedDate)).toHaveLength(1);
+    expect(searches.filter((b) => b.category === "news")).toHaveLength(1);
+    expect(result.queries[2]).toMatch(/ · news$/);
+    // Three searches x five results, two URLs shared by every query -> 3*3 + 2 = 11 unique, capped at maxSources 8.
     expect(result.sources).toHaveLength(8);
     expect(result.sources[0].url).toBe("https://example.com/shared-0");
     expect(result.sources[0].queryIndexes).toEqual([0, 1, 2]);
