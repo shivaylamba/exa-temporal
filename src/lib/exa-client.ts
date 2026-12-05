@@ -45,7 +45,7 @@ export interface ExaClientOptions {
 export function resolveApiKey(apiKey?: string): string {
   const key = apiKey ?? process.env.EXA_API_KEY;
   if (!key) {
-    throw new Error("EXA_API_KEY is not set. Copy .env.example to .env and add your key.");
+    throw new Error("EXA_API_KEY is not set in the worker's environment. Add it to .env (one EXA_API_KEY= line), then restart the worker: it reads .env only when it starts.");
   }
   return key;
 }

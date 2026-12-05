@@ -206,7 +206,7 @@ CI (`.github/workflows/ci.yml`) runs them on Node 22 and 24 against exa-js 2.29.
 
 | Symptom | Fix |
 |---|---|
-| `EXA_API_KEY is not set` | `cp .env.example .env` and add the key; the scripts load `.env` |
+| `EXA_API_KEY is not set` | `cp .env.example .env`, fill in the existing `EXA_API_KEY=` line (don't add a second one), then **restart the worker**. Searches run in the worker, which reads `.env` only when it starts, so `export` in the CLI's terminal has no effect |
 | CLI hangs at `started …` | No worker on the task queue: run `npm run worker` (same `EXA_TEMPORAL_TASK_QUEUE`) |
 | `Failed to connect … 7233` | Start `npm run server` |
 | Workflow fails `ExaAuthError` | Wrong or revoked key; it is not retried by design |
