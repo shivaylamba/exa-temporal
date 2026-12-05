@@ -43,7 +43,7 @@ Full transcripts from the live API: [`docs/transcripts/`](docs/transcripts). The
 | **Attribution and telemetry** | `x-exa-integration: temporal-typescript` on every request; one structured record per Exa call (attempt, outcome, status, request ID, cost, error type) with no keys, queries or page text. |
 | **OpenTelemetry** | Optional. One trace per run: Temporal's spans from the CLI through the workflow and activities, plus an `exa.<operation>` span per request. |
 | **Claude summary** | Optional. With `ANTHROPIC_API_KEY` on the worker, Claude Opus 5.5 writes a summary of the evidence at the top of the report, citing the same numbered sources; bad citations are removed. |
-| **Vercel AI SDK agent** | [`examples/ai-sdk`](examples/ai-sdk): a `generateText` agent whose `exaSearch` tool is this repo's search activity. |
+| **Vercel AI SDK agent** | [`examples/ai-sdk`](examples/ai-sdk): a `generateText` agent whose `exaSearch` tool is this repo's search activity. A shorter version is proposed for Temporal's AI Cookbook in [temporalio/ai-cookbook#290](https://github.com/temporalio/ai-cookbook/pull/290). |
 
 ## Quickstart
 

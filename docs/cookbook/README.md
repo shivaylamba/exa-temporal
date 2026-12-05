@@ -1,4 +1,6 @@
-# Temporal AI Cookbook submission (draft)
+# Temporal AI Cookbook submission
+
+Submitted as [temporalio/ai-cookbook#290](https://github.com/temporalio/ai-cookbook/pull/290) on 2026-12-05, awaiting review.
 
 A new recipe for [temporalio/ai-cookbook](https://github.com/temporalio/ai-cookbook): `agents/exa_research_ai_sdk_typescript`, a durable research agent with Exa search and the AI SDK by Vercel. It is a short, self-contained recipe in the cookbook's format. It is not a copy of this repository: it shows the core pattern and points to this repo for the ledger, budgets, Agent runs and tracing.
 
@@ -36,7 +38,7 @@ git am /path/to/exa-temporal/docs/cookbook/0001-Add-durable-research-agent-recip
 cd agents/exa_research_ai_sdk_typescript && npm install && npm run build
 ```
 
-Then run it once with real keys (`EXA_API_KEY`, `ANTHROPIC_API_KEY`; see the recipe README), push, and open the PR. The "Going further" section links to this repository, https://github.com/shivaylamba/exa-temporal.
+The pull request above was opened this way. To reproduce it, run it once with real keys (`EXA_API_KEY`, `ANTHROPIC_API_KEY`; see the recipe README), push, and open the PR. The "Going further" section links to this repository, https://github.com/shivaylamba/exa-temporal.
 
 ## PR description
 
