@@ -28,10 +28,29 @@ The PRD's target is a first search in under 5 minutes. The 31 s here is a lower 
 | (earlier) `npm run server` failed on a fresh clone because `.data/` did not exist | the script creates it |
 | (earlier) behind an HTTP proxy, Node's `fetch` ignores `HTTPS_PROXY` and exa-js fails with `fetch failed` | `NODE_USE_ENV_PROXY=1`, in Troubleshooting |
 
+## Live Claude summary
+
+Run on 2026-12-05 on macOS, by the repository owner, with a real Anthropic API key: one research run about a public person's career, a question the sources could not answer.
+
+| Check | Result |
+|---|---|
+| Summary written | yes, by `claude-opus-5-5`, request ID recorded |
+| Citations | every `[n]` pointed at one of the 8 sources; none removed as invalid |
+| Unanswerable question | the summary said the sources did not answer it and listed only what they did show, rather than guessing |
+| Uncited paragraphs flagged | 3: the opening answer, a lead-in sentence and the closing caveat, which make no claim from a source |
+| Cost | Exa $0.029 (4 requests); Claude 15,348 input and 908 output tokens, about $0.080 at list price |
+
+Two findings:
+
+- **The summary costs more than the searches,** about 2.7×. `EXA_TEMPORAL_SUMMARY_EFFORT=low` or a smaller model would be the first things to try for cheap runs.
+- **The uncited-paragraph check flags framing sentences as well as unsupported claims.** That is the safe direction for a warning, but a reader can't tell the two apart from the count.
+
+Setup friction from the same run: the Temporal CLI was not installed, and the worker had been started before the key was added to `.env`, so the first run failed with `EXA_API_KEY is not set`. The error message and Troubleshooting now say to restart the worker.
+
 ## What real external validation still needs
 
 The kit for it is ready: [`docs/tester-brief.md`](tester-brief.md) (what to send testers) and a **Quickstart feedback** issue form (`.github/ISSUE_TEMPLATE/quickstart-feedback.yml`) that records time to first search, setup and where each person got stuck.
 
 - Three to five developers who have not seen the code, each timed from clone to first report, with notes on where they stopped. A good mix: one who knows Temporal and not Exa, one the other way round, one who knows neither.
-- One run on macOS and one on Windows (WSL); everything here ran on Linux.
+- One run on Windows (WSL). The clean-room run above was on Linux; the live Claude run was on macOS.
 - The cookbook recipe reviewed by Temporal's DevRel team (`@temporalio/devrel` owns the repository), which is the real test of whether it fits there.

@@ -27,7 +27,7 @@
 |---|---|
 | Agent create / poll / cancel | ✅ including server-side cancel and cancel-during-create |
 | Configurable budgets | ✅ |
-| LLM-generated report | ✅ `summarizeEvidence`: official Anthropic SDK, Claude Opus 5.5, streaming, server-side refusal fallbacks, ledger-backed; 9 contract tests against a mock Messages API. Not run against the live Claude API (no key in the build environment) |
+| LLM-generated report | ✅ `summarizeEvidence`: official Anthropic SDK, Claude Opus 5.5, streaming, server-side refusal fallbacks, ledger-backed; 9 contract tests against a mock Messages API; run against the live Claude API on 2026-12-05 (see `docs/validation.md`) |
 | OpenTelemetry | ✅ Temporal `OpenTelemetryPlugin` on worker and CLI + an `exa.<operation>` span per request; OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; tested with an in-memory exporter |
 | Evidence persistence | ✅ SQLite; production needs a shared store (see architecture.md) |
 | Vercel AI SDK example | ✅ `examples/ai-sdk`: `@temporalio/vercel-ai-sdk` agent with an `exaSearch` tool; mock-model test with replay; live run in `docs/transcripts/ai-sdk-live.txt` |
